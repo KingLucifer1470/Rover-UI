@@ -1,0 +1,624 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>JPL // ROVER-2 LINK</title>
+    
+    <!-- Fonts: Share Tech Mono for the terminal look -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&display=swap" rel="stylesheet">
+    
+    <!-- Tailwind CSS (CDN) -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Tailwind Configuration for Custom Colors -->
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        mars: {
+                            black: '#0a0a0c',
+                            dark: '#111113',
+                            panel: '#1a1c1f',
+                            amber: '#ffae00',
+                            dim: '#805b00',
+                            alert: '#cc3300',
+                            text: '#eebb00'
+                        }
+                    },
+                    fontFamily: {
+                        mono: ['"Share Tech Mono"', 'monospace'],
+                    },
+                    animation: {
+                        'pulse-slow': 'pulse 3s cubic-bezier(0.4, 0, 0.6, 1) infinite',
+                        'scanline': 'scanline 8s linear infinite',
+                        'fade-in': 'fadeIn 0.3s ease-out forwards',
+                    },
+                    keyframes: {
+                        scanline: {
+                            '0%': { transform: 'translateY(-100%)' },
+                            '100%': { transform: 'translateY(100%)' }
+                        },
+                        fadeIn: {
+                            '0%': { opacity: '0', transform: 'translateY(10px)' },
+                            '100%': { opacity: '1', transform: 'translateY(0)' }
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        /* Custom Scrollbar for Webkit */
+        ::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #111113; 
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #333; 
+            border: 1px solid #ffae00;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #ffae00; 
+        }
+
+        /* CRT Scanline Effect */
+        .crt::before {
+            content: " ";
+            display: block;
+            position: absolute;
+            top: 0;
+            left: 0;
+            bottom: 0;
+            right: 0;
+            background: linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.25) 50%), linear-gradient(90deg, rgba(255, 0, 0, 0.06), rgba(0, 255, 0, 0.02), rgba(0, 0, 255, 0.06));
+            z-index: 50;
+            background-size: 100% 2px, 3px 100%;
+            pointer-events: none;
+        }
+        
+        .scanline-bar {
+            position: fixed;
+            left: 0;
+            top: 0;
+            width: 100%;
+            height: 2px;
+            background: rgba(255, 174, 0, 0.3);
+            opacity: 0.5;
+            animation: scanline 6s linear infinite;
+            pointer-events: none;
+            z-index: 51;
+        }
+
+        /* Utilities */
+        .glass-panel {
+            background: rgba(26, 28, 31, 0.95);
+            backdrop-filter: blur(4px);
+            border: 1px solid #333;
+            box-shadow: 0 0 10px rgba(0,0,0,0.5);
+        }
+
+        .typing-cursor::after {
+            content: '█';
+            animation: blink 1s step-end infinite;
+        }
+
+        @keyframes blink {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0; }
+        }
+
+        /* Markdown-ish styling */
+        .prose-code {
+            background: rgba(0, 0, 0, 0.5);
+            border: 1px solid #805b00;
+            padding: 2px 6px;
+            font-family: 'Share Tech Mono', monospace;
+            color: #fff;
+        }
+        .prose-block {
+            background: #000;
+            border-left: 3px solid #ffae00;
+            padding: 10px;
+            margin: 10px 0;
+            overflow-x: auto;
+            white-space: pre;
+            font-size: 0.9em;
+            color: #ccc;
+        }
+    </style>
+</head>
+<body class="bg-mars-black text-mars-text font-mono h-screen w-screen overflow-hidden flex selection:bg-mars-amber selection:text-black crt">
+
+    <!-- Scanline Animation Bar -->
+    <div class="scanline-bar"></div>
+
+    <!-- SIDEBAR: Transmission History -->
+    <aside id="sidebar" class="w-64 bg-mars-dark flex-shrink-0 flex flex-col border-r border-gray-800 transition-transform transform -translate-x-full md:translate-x-0 absolute md:relative z-40 h-full shadow-[5px_0_15px_rgba(0,0,0,0.5)]">
+        <!-- Header -->
+        <div class="p-4 border-b border-gray-800 flex justify-between items-center bg-mars-panel">
+            <div>
+                <h1 class="text-xl font-bold tracking-widest">LOGS</h1>
+                <div class="text-xs text-mars-dim">JPL SERVER LINK</div>
+            </div>
+            <button onclick="toggleSidebar()" class="md:hidden text-mars-amber hover:text-white">
+                [X]
+            </button>
+        </div>
+
+        <!-- Chat List -->
+        <div id="chatHistoryList" class="flex-1 overflow-y-auto p-2 space-y-1">
+            <!-- Items injected by JS -->
+        </div>
+
+        <!-- New Chat Button -->
+        <div class="p-4 border-t border-gray-800 bg-mars-black">
+            <button onclick="createNewChat()" class="w-full border border-mars-amber text-mars-amber hover:bg-mars-amber hover:text-black p-2 transition-colors uppercase tracking-widest text-sm font-bold flex items-center justify-center gap-2">
+                <span>+</span> New Sequence
+            </button>
+        </div>
+    </aside>
+
+    <!-- MAIN INTERFACE -->
+    <main class="flex-1 flex flex-col relative bg-mars-black">
+        
+        <!-- Top Bar -->
+        <header class="h-14 border-b border-gray-800 bg-mars-panel flex items-center justify-between px-4 z-30">
+            <div class="flex items-center gap-3">
+                <button onclick="toggleSidebar()" class="md:hidden text-mars-amber border border-mars-amber px-2 py-1 text-xs">
+                    MENU
+                </button>
+                <div class="flex flex-col">
+                    <span class="text-lg font-bold tracking-wider text-white">ROVER 2 <span class="text-mars-dim">//</span> COMMAND</span>
+                    <span class="text-[10px] text-mars-amber uppercase tracking-[0.2em] animate-pulse-slow">Status: Connected</span>
+                </div>
+            </div>
+            
+            <button onclick="openSettings()" class="text-xs border border-gray-700 hover:border-mars-amber text-mars-dim hover:text-mars-amber px-3 py-1 transition-colors uppercase">
+                [SYS.CONFIG]
+            </button>
+        </header>
+
+        <!-- Chat Area -->
+        <div id="chatContainer" class="flex-1 overflow-y-auto p-4 md:p-8 scroll-smooth pb-32">
+            <!-- Welcome Message (Default) -->
+            <div id="emptyState" class="h-full flex flex-col items-center justify-center text-center opacity-50 select-none">
+                <div class="border border-mars-amber p-6 max-w-md">
+                    <h2 class="text-4xl mb-2 text-white">ARES <span class="text-mars-amber">IV</span></h2>
+                    <div class="h-px w-full bg-mars-amber mb-4"></div>
+                    <p class="text-sm mb-4">TERMINAL READY. ESTABLISH UPLINK.</p>
+                    <p class="text-xs text-mars-dim">Waiting for operator input...</p>
+                </div>
+            </div>
+            <!-- Messages injected here -->
+        </div>
+
+        <!-- Input Area -->
+        <div class="absolute bottom-0 w-full bg-mars-black border-t border-gray-800 p-4 z-30">
+            <div class="max-w-4xl mx-auto flex flex-col gap-2">
+                <!-- Toolbar/Status -->
+                <div class="flex justify-between text-[10px] text-mars-dim uppercase tracking-wider px-1">
+                    <span id="modelDisplay">Model: UNSET</span>
+                    <span>Lat: 31.2° N | Lon: 28.5° W</span>
+                </div>
+                
+                <div class="relative flex items-end gap-2">
+                    <div class="flex-1 bg-mars-dark border border-gray-700 focus-within:border-mars-amber transition-colors p-2">
+                        <textarea id="userInput" rows="1" class="w-full bg-transparent text-mars-text placeholder-mars-dim/50 outline-none resize-none overflow-hidden" placeholder="TRANSMIT MESSAGE..." oninput="autoResize(this)" onkeydown="handleEnter(event)"></textarea>
+                    </div>
+                    <button onclick="sendMessage()" id="sendBtn" class="h-full bg-mars-amber text-black px-6 py-2 font-bold hover:bg-white transition-colors uppercase">
+                        SEND
+                    </button>
+                </div>
+                <div class="text-[9px] text-gray-600 text-center mt-1">
+                    SECURE CONNECTION // ENCRYPTION: 256-BIT // OPENROUTER RELAY
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <!-- SETTINGS MODAL -->
+    <div id="settingsModal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/90 backdrop-blur-sm p-4">
+        <div class="w-full max-w-lg bg-mars-panel border border-mars-amber p-6 shadow-[0_0_30px_rgba(255,174,0,0.1)] relative">
+            <!-- Decorators -->
+            <div class="absolute top-0 left-0 w-2 h-2 bg-mars-amber"></div>
+            <div class="absolute top-0 right-0 w-2 h-2 bg-mars-amber"></div>
+            <div class="absolute bottom-0 left-0 w-2 h-2 bg-mars-amber"></div>
+            <div class="absolute bottom-0 right-0 w-2 h-2 bg-mars-amber"></div>
+
+            <h2 class="text-xl font-bold mb-6 text-white border-b border-gray-700 pb-2">SYSTEM CONFIGURATION</h2>
+            
+            <div class="space-y-5">
+                <!-- API KEY -->
+                <div>
+                    <label class="block text-xs uppercase tracking-widest text-mars-dim mb-1">OpenRouter API Key</label>
+                    <input type="password" id="apiKeyInput" class="w-full bg-black border border-gray-700 p-2 text-mars-amber focus:border-mars-amber outline-none font-mono text-sm transition-colors" placeholder="sk-or-...">
+                </div>
+                
+                <!-- MODEL ID -->
+                <div>
+                    <label class="block text-xs uppercase tracking-widest text-mars-dim mb-1">Model ID</label>
+                    <input type="text" id="modelInput" class="w-full bg-black border border-gray-700 p-2 text-mars-amber focus:border-mars-amber outline-none font-mono text-sm transition-colors" placeholder="google/gemini-2.0-flash-001" value="google/gemini-2.0-flash-001">
+                    <p class="text-[10px] text-gray-500 mt-1">Default: google/gemini-2.0-flash-001</p>
+                </div>
+
+                <!-- SYSTEM PROMPT -->
+                <div>
+                    <label class="block text-xs uppercase tracking-widest text-mars-dim mb-1">Mission Parameters (System Prompt)</label>
+                    <div class="relative">
+                        <textarea id="systemPromptInput" rows="3" class="w-full bg-black border border-gray-700 p-2 text-mars-amber focus:border-mars-amber outline-none font-mono text-sm resize-none transition-colors" placeholder="e.g. You are a sarcastic rover stuck on Mars..."></textarea>
+                        <div class="absolute bottom-2 right-2 text-[10px] text-gray-600 pointer-events-none">SYS_INST_V2</div>
+                    </div>
+                    <p class="text-[10px] text-gray-500 mt-1">Directives for AI behavior. Persists across sessions.</p>
+                </div>
+            </div>
+
+            <div class="flex justify-end gap-3 mt-8 pt-4 border-t border-gray-800">
+                <button onclick="closeSettings()" class="px-4 py-2 text-xs border border-gray-700 text-gray-400 hover:text-white uppercase transition-colors">Cancel</button>
+                <button onclick="saveSettings()" class="px-6 py-2 text-xs bg-mars-amber text-black font-bold uppercase hover:bg-white transition-colors shadow-[0_0_10px_rgba(255,174,0,0.4)]">Save Config</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- JAVASCRIPT LOGIC -->
+    <script>
+        // --- STATE MANAGEMENT ---
+        const state = {
+            chats: JSON.parse(localStorage.getItem('rover_chats')) || [],
+            currentChatId: null,
+            settings: {
+                apiKey: localStorage.getItem('rover_api_key') || '',
+                model: localStorage.getItem('rover_model') || 'google/gemini-2.0-flash-001',
+                systemPrompt: localStorage.getItem('rover_system_prompt') || ''
+            }
+        };
+
+        // --- DOM ELEMENTS ---
+        const els = {
+            input: document.getElementById('userInput'),
+            chatContainer: document.getElementById('chatContainer'),
+            chatList: document.getElementById('chatHistoryList'),
+            emptyState: document.getElementById('emptyState'),
+            modelDisplay: document.getElementById('modelDisplay'),
+            modal: document.getElementById('settingsModal'),
+            apiKeyInput: document.getElementById('apiKeyInput'),
+            modelInput: document.getElementById('modelInput'),
+            systemPromptInput: document.getElementById('systemPromptInput'),
+            sendBtn: document.getElementById('sendBtn')
+        };
+
+        // --- INITIALIZATION ---
+        function init() {
+            renderChatList();
+            
+            // Load last chat if exists
+            if (state.chats.length > 0) {
+                loadChat(state.chats[0].id);
+            } else {
+                createNewChat(false); // Create empty state
+            }
+
+            // Sync Settings UI
+            els.apiKeyInput.value = state.settings.apiKey;
+            els.modelInput.value = state.settings.model;
+            els.systemPromptInput.value = state.settings.systemPrompt;
+            updateStatusDisplay();
+        }
+
+        // --- CORE CHAT LOGIC ---
+
+        function createNewChat(switchToIt = true) {
+            const newChat = {
+                id: Date.now().toString(),
+                title: `LOG ${new Date().toLocaleTimeString('en-US', {hour12: false}).replace(/:/g,'')}`,
+                messages: [],
+                timestamp: Date.now()
+            };
+            
+            state.chats.unshift(newChat);
+            saveChats();
+            renderChatList();
+            
+            if (switchToIt) {
+                loadChat(newChat.id);
+            }
+        }
+
+        function loadChat(id) {
+            state.currentChatId = id;
+            const chat = state.chats.find(c => c.id === id);
+            
+            // UI Toggle
+            els.emptyState.style.display = chat && chat.messages.length > 0 ? 'none' : 'flex';
+            
+            // Render Messages
+            els.chatContainer.innerHTML = '';
+            if (chat && chat.messages.length > 0) {
+                chat.messages.forEach(msg => appendMessageToUI(msg.role, msg.content));
+            } else {
+                els.chatContainer.appendChild(els.emptyState);
+            }
+
+            // Update Active State in Sidebar
+            document.querySelectorAll('.chat-item').forEach(el => {
+                el.classList.remove('bg-mars-amber', 'text-black', 'border-transparent');
+                el.classList.add('text-gray-400', 'hover:text-mars-amber', 'border-gray-800');
+                if(el.dataset.id === id) {
+                    el.classList.remove('text-gray-400', 'hover:text-mars-amber', 'border-gray-800');
+                    el.classList.add('bg-mars-amber', 'text-black', 'border-transparent');
+                }
+            });
+
+            // Scroll to bottom
+            scrollToBottom();
+        }
+
+        async function sendMessage() {
+            const text = els.input.value.trim();
+            if (!text) return;
+            
+            if (!state.settings.apiKey) {
+                openSettings();
+                alert("SYSTEM ALERT: Uplink requires API Key configuration.");
+                return;
+            }
+
+            // UI Updates
+            els.input.value = '';
+            els.input.style.height = 'auto'; // Reset height
+            els.emptyState.style.display = 'none';
+            els.sendBtn.disabled = true;
+            els.sendBtn.innerText = "TX...";
+
+            // 1. Add User Message
+            addMessage('user', text);
+
+            // 2. Prepare AI Container (Streaming)
+            const aiMsgId = addMessage('assistant', ''); 
+            const aiMsgEl = document.getElementById(aiMsgId);
+            const contentDiv = aiMsgEl.querySelector('.msg-content');
+            let fullResponse = "";
+
+            try {
+                // 3. API Call Preparation
+                const currentChat = state.chats.find(c => c.id === state.currentChatId);
+                
+                // Clone messages and prepend system prompt if it exists
+                let apiMessages = currentChat.messages.map(m => ({ role: m.role, content: m.content }));
+                if (state.settings.systemPrompt && state.settings.systemPrompt.trim() !== '') {
+                    apiMessages.unshift({ role: "system", content: state.settings.systemPrompt });
+                }
+
+                const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+                    method: "POST",
+                    headers: {
+                        "Authorization": `Bearer ${state.settings.apiKey}`,
+                        "Content-Type": "application/json",
+                        "HTTP-Referer": window.location.href, // OpenRouter requirement
+                        "X-Title": "Mars Rover Interface"
+                    },
+                    body: JSON.stringify({
+                        model: state.settings.model,
+                        messages: apiMessages,
+                        stream: true
+                    })
+                });
+
+                if (!response.ok) throw new Error(`Link Error: ${response.status}`);
+
+                // 4. Handle Stream
+                const reader = response.body.getReader();
+                const decoder = new TextDecoder("utf-8");
+
+                while (true) {
+                    const { done, value } = await reader.read();
+                    if (done) break;
+                    
+                    const chunk = decoder.decode(value);
+                    const lines = chunk.split("\n");
+                    
+                    for (const line of lines) {
+                        if (line.startsWith("data: ")) {
+                            const jsonStr = line.slice(6);
+                            if (jsonStr === "[DONE]") break;
+                            try {
+                                const json = JSON.parse(jsonStr);
+                                const content = json.choices[0]?.delta?.content || "";
+                                fullResponse += content;
+                                contentDiv.innerHTML = formatText(fullResponse); // Live render
+                                scrollToBottom();
+                            } catch (e) {
+                                console.error("Parse Error", e);
+                            }
+                        }
+                    }
+                }
+
+                // 5. Finalize
+                updateMessageInState(aiMsgId, fullResponse);
+                
+                // Update Chat Title if it's the first exchange
+                if (currentChat.messages.length === 2) {
+                    currentChat.title = text.slice(0, 25).toUpperCase();
+                    saveChats();
+                    renderChatList();
+                }
+
+            } catch (err) {
+                contentDiv.innerHTML += `<br><span class="text-mars-alert">[CONNECTION FAILURE: ${err.message}]</span>`;
+                updateMessageInState(aiMsgId, `[ERROR: ${err.message}]`);
+            } finally {
+                els.sendBtn.disabled = false;
+                els.sendBtn.innerText = "SEND";
+                els.input.focus();
+            }
+        }
+
+        // --- HELPER FUNCTIONS ---
+
+        function addMessage(role, content) {
+            const currentChat = state.chats.find(c => c.id === state.currentChatId);
+            const msgObj = { role, content, id: 'msg_' + Date.now() };
+            currentChat.messages.push(msgObj);
+            saveChats();
+            appendMessageToUI(role, content, msgObj.id);
+            return msgObj.id;
+        }
+
+        function updateMessageInState(msgId, finalContent) {
+            const currentChat = state.chats.find(c => c.id === state.currentChatId);
+            const msg = currentChat.messages.find(m => m.id === msgId);
+            if (msg) msg.content = finalContent;
+            saveChats();
+        }
+
+        function appendMessageToUI(role, content, id) {
+            const isUser = role === 'user';
+            const label = isUser ? 'WATNEY' : 'NASA/JPL';
+            const align = isUser ? 'items-end' : 'items-start';
+            const bubbleBorder = isUser ? 'border-mars-amber' : 'border-gray-600';
+            const bubbleBg = isUser ? 'bg-mars-dim/10' : 'bg-transparent';
+            
+            const html = `
+                <div id="${id || ''}" class="flex flex-col ${align} mb-6 w-full animate-fade-in">
+                    <div class="text-[10px] text-gray-500 mb-1 tracking-widest">${label} // ${new Date().toLocaleTimeString()}</div>
+                    <div class="max-w-[85%] md:max-w-[75%] border ${bubbleBorder} ${bubbleBg} p-4 relative">
+                        <!-- Corner Accents -->
+                        <div class="absolute -top-[1px] -left-[1px] w-2 h-2 border-t border-l border-current"></div>
+                        <div class="absolute -top-[1px] -right-[1px] w-2 h-2 border-t border-r border-current"></div>
+                        <div class="absolute -bottom-[1px] -left-[1px] w-2 h-2 border-b border-l border-current"></div>
+                        <div class="absolute -bottom-[1px] -right-[1px] w-2 h-2 border-b border-r border-current"></div>
+                        
+                        <div class="msg-content text-sm md:text-base leading-relaxed whitespace-pre-wrap">${formatText(content)}</div>
+                    </div>
+                </div>
+            `;
+            
+            els.chatContainer.insertAdjacentHTML('beforeend', html);
+        }
+
+        // Simple formatter for Bold and Code blocks (No library needed)
+        function formatText(text) {
+            if (!text) return '<span class="typing-cursor"></span>';
+            
+            // Escape HTML
+            let formatted = text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
+            // Code Blocks ```code```
+            formatted = formatted.replace(/```([\s\S]*?)```/g, '<div class="prose-block">$1</div>');
+            
+            // Inline Code `code`
+            formatted = formatted.replace(/`([^`]+)`/g, '<span class="prose-code">$1</span>');
+
+            // Bold **text**
+            formatted = formatted.replace(/\*\*([^*]+)\*\*/g, '<strong class="text-white">$1</strong>');
+            
+            return formatted;
+        }
+
+        function renderChatList() {
+            els.chatList.innerHTML = state.chats.map(chat => `
+                <div data-id="${chat.id}" onclick="loadChat('${chat.id}')" class="chat-item cursor-pointer p-3 border text-xs uppercase tracking-wider transition-all truncate border-gray-800 text-gray-400 hover:text-mars-amber hover:border-mars-amber mb-1 flex justify-between group">
+                    <span class="truncate">${chat.title}</span>
+                    <button onclick="deleteChat(event, '${chat.id}')" class="hidden group-hover:block text-mars-alert font-bold ml-2">DEL</button>
+                </div>
+            `).join('');
+            
+            // Highlight active if any
+            if(state.currentChatId) {
+                const active = document.querySelector(`.chat-item[data-id="${state.currentChatId}"]`);
+                if(active) {
+                    active.classList.remove('text-gray-400', 'border-gray-800');
+                    active.classList.add('bg-mars-amber', 'text-black', 'border-transparent');
+                }
+            }
+        }
+
+        function deleteChat(e, id) {
+            e.stopPropagation();
+            if (!confirm("CONFIRM DELETION of log? Data will be lost.")) return;
+            state.chats = state.chats.filter(c => c.id !== id);
+            saveChats();
+            if (state.currentChatId === id) {
+                state.currentChatId = null;
+                if (state.chats.length > 0) loadChat(state.chats[0].id);
+                else {
+                    els.chatContainer.innerHTML = '';
+                    els.chatContainer.appendChild(els.emptyState);
+                    createNewChat(false);
+                }
+            }
+            renderChatList();
+        }
+
+        function saveChats() {
+            localStorage.setItem('rover_chats', JSON.stringify(state.chats));
+        }
+
+        // --- UI UTILS ---
+
+        function scrollToBottom() {
+            els.chatContainer.scrollTop = els.chatContainer.scrollHeight;
+        }
+
+        function autoResize(textarea) {
+            textarea.style.height = 'auto';
+            textarea.style.height = Math.min(textarea.scrollHeight, 150) + 'px';
+        }
+
+        function handleEnter(e) {
+            if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault();
+                sendMessage();
+            }
+        }
+
+        function toggleSidebar() {
+            const sidebar = document.getElementById('sidebar');
+            sidebar.classList.toggle('-translate-x-full');
+        }
+
+        // --- SETTINGS MODAL ---
+
+        function openSettings() {
+            els.modal.classList.remove('hidden');
+        }
+
+        function closeSettings() {
+            els.modal.classList.add('hidden');
+        }
+
+        function saveSettings() {
+            state.settings.apiKey = els.apiKeyInput.value.trim();
+            state.settings.model = els.modelInput.value.trim();
+            state.settings.systemPrompt = els.systemPromptInput.value.trim();
+            
+            localStorage.setItem('rover_api_key', state.settings.apiKey);
+            localStorage.setItem('rover_model', state.settings.model);
+            localStorage.setItem('rover_system_prompt', state.settings.systemPrompt);
+            
+            updateStatusDisplay();
+            closeSettings();
+        }
+
+        function updateStatusDisplay() {
+            const modelName = state.settings.model.split('/').pop();
+            const promptStatus = state.settings.systemPrompt ? "[PARAM:SET]" : "[PARAM:AUTO]";
+            els.modelDisplay.innerText = `MODEL: ${modelName} ${promptStatus}`;
+        }
+
+        // Boot
+        window.addEventListener('DOMContentLoaded', init);
+
+    </script>
+</body>
+</html>
+
+
